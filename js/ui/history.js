@@ -31,7 +31,7 @@ export function renderHistory(redraw) {
   const body = m.SLOTS.flatMap(([slot, name]) => { const list = items.filter((i) => i.slot === slot); return list.length ? [el('h3', { className: 'group', textContent: name }), ...list.map((i) => pillRow(i, picked, redraw))] : []; });
   const detail = el('section', { className: 'card day-list' },
     el('div', { className: 'card-head' }, el('h2', { textContent: longDate(toDate(picked)) }), !past ? el('span', { className: 'badge active', textContent: '오늘' }) : rest.length ? el('button', { className: 'btn soft', k: 'everything', textContent: '모두 먹음', onclick: everything }) : null),
-    body, el('h3', { className: `sub ${body.length ? '' : 'top'}` }, '마신 음료', drinks.length && el('span', { className: 'meta', textContent: `수분 ${n(m.waterOn(s, picked))}mL` })),
+    body, el('h3', { className: `sub ${body.length ? '' : 'bare'}` }, '마신 음료', drinks.length && el('span', { className: 'meta', textContent: `수분 ${n(m.waterOn(s, picked))}mL` })),
     drinks.length ? drinkLines(drinks) : el('p', { className: 'empty', textContent: '기록한 음료가 없습니다.' }),
     el('button', { className: 'btn wide', k: 'addPast', textContent: past ? '이날 마신 음료 추가' : '음료 추가', onclick: () => openPanel('drink', { date: picked }) }));
   $('#main').replaceChildren(el('div', { className: 'two history' }, cal, detail));

@@ -2,31 +2,38 @@
 import * as m from '../core/model.js';
 import { clock, dateKey, stamp } from '../core/date.js';
 import { commit, draftStore, get, viewStore } from '../store.js';
-import { $, el, field, icon, input, n, num, options, toast, withUnit } from './dom.js';
+import { $, el, field, flash, icon, ink, input, n, num, onEnter, options, toast, withUnit } from './dom.js';
+import { sortable } from './sort.js';
 
-let opener, open = null, dirty = false;
+let opener, open = null, dirty = false, fresh = [];   // fresh: 추가했지만 아직 형광펜을 긋지 않은 것
+const wide = matchMedia('(min-width:1024px)'), touchy = matchMedia('(pointer:coarse)');
 const builders = {};
 const now = () => { const d = new Date(); return { day: dateKey(d), time: clock(d), at: stamp(d) }; };
 const uid = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export function openPanel(kind, arg = null, draft = null, keepToast = false) {
-  const p = $('#panel'), touch = () => { dirty = true; draftStore.set({ kind, arg, v: open.v }); };
+  const p = $('#panel'), touch = (on = true) => { dirty = on; draftStore.set(on ? { kind, arg, v: open.v } : null); };
   const made = builders[kind](arg, draft, touch); if (!made) { draftStore.set(null); return; }
   if (p.hidden) opener = document.activeElement?.dataset.k;
-  open = { kind, arg, v: made.v }; dirty = !!draft;
+  open = { kind, arg, v: made.v, draw: made.draw, lost: made.lost }; dirty = !!draft;
   p.replaceChildren(
     el('div', { className: 'panel-head' }, el('h2', { id: 'panelTitle', textContent: made.title }), el('button', { className: 'icon', 'aria-label': '닫기', onclick: () => closePanel() }, icon('x'))),
-    el('div', { className: 'panel-body' }, made.body), el('div', { className: 'panel-foot' }, made.foot));
+    el('div', { className: 'panel-body' }, made.body), made.foot ? el('div', { className: 'panel-foot' }, made.foot) : '');
   p.hidden = $('#back').hidden = false; p.scrollTop = 0; if (!keepToast) $('#toast').hidden = true; p.focus({ preventScroll: true });
   document.documentElement.classList.add('has-panel');
 }
 export function closePanel(done = false) {
   const p = $('#panel'); if (p.hidden) return;
+  if (p.contains(document.activeElement)) document.activeElement.blur();   // 적던 칸의 저장을 먼저 끝낸다
   p.hidden = $('#back').hidden = true; document.documentElement.classList.remove('has-panel');
   const last = open, lost = dirty && !done; open = null; dirty = false; draftStore.set(null);
   if (opener) document.querySelector(`[data-k="${CSS.escape(opener)}"]`)?.focus({ preventScroll: true });
-  if (lost) toast('저장하지 않고 닫았습니다.', '다시 열기', () => openPanel(last.kind, last.arg, last.v));
+  if (lost) toast(last.lost ?? '저장하지 않고 닫았습니다.', '다시 열기', () => openPanel(last.kind, last.arg, last.v));
+  setTimeout(showFresh);
 }
+// 추가한 자리를 형광펜으로 보여 준다. 휴대폰은 창이 목록을 가리므로 창이 닫힌 뒤에 긋는다
+function showFresh() { if (open && !wide.matches) return; flash(fresh); fresh = []; }
+export const syncPanel = () => open?.draw?.();   // 되돌리기로 기록이 바뀌면 열린 창의 목록도 맞춘다
 export function resumeDraft() { const d = draftStore.get(); if (d && builders[d.kind] && d.v) { try { openPanel(d.kind, d.arg, d.v); } catch { draftStore.set(null); } } }
 const primary = (text, onclick) => el('button', { className: 'btn primary', textContent: text, onclick });
 const save = (update, text, label, undo) => { if (!commit(update)) return false; closePanel(true); if (text) toast(text, label, undo); return true; };
@@ -37,8 +44,8 @@ const putSupp = (old) => () => commit((s) => ({ ...s, supplements: s.supplements
 builders.supp = (id, draft, touch) => {
   const s = id ? get().supplements.find((x) => x.id === id) : null; if (id && !s) return null;
   const plan = s && (s.plans.findLast((p) => p.slots.length)), stopped = s && m.isStopped(s), base = s ? m.left(get(), s) : null;
-  const v = draft ?? { name: s?.name ?? '', slots: plan?.slots ?? [], dose: plan?.dose ?? 1, unit: s?.unit ?? '정', count: base ?? '', added: 0, base, adding: false, add: '' };
-  const name = field('이름', input({ value: v.name, placeholder: '예: 종합비타민', maxLength: 30, oninput: (e) => { v.name = e.target.value; touch(); } }));
+  const v = draft ?? { more: false, name: s?.name ?? '', slots: plan?.slots ?? [], dose: plan?.dose ?? 1, unit: s?.unit ?? '정', count: base ?? '', added: 0, base, adding: false, add: '' };
+  const name = field('이름', input({ value: v.name, placeholder: '예: 종합비타민', maxLength: 30, enterKeyHint: 'done', oninput: (e) => { v.name = e.target.value; touch(); } }));
   const chips = m.SLOTS.map(([slot, text]) => el('button', { type: 'button', textContent: text, 'aria-pressed': v.slots.includes(slot), onclick: (e) => {
     v.slots = v.slots.includes(slot) ? v.slots.filter((x) => x !== slot) : [...v.slots, slot]; e.currentTarget.setAttribute('aria-pressed', v.slots.includes(slot)); note(); touch(); } }));
   const slots = field('먹는 시간대', el('div', { className: 'chips' }, chips));
@@ -59,36 +66,37 @@ builders.supp = (id, draft, touch) => {
   const count = field('남은 개수 (선택)', s ? el('div', { className: 'pair' }, unitBox, addBtn) : unitBox, addRow, hint);
   if (s) { countIn.setAttribute('aria-label', '남은 개수'); }
   note();
-  const submit = () => {
+  const submit = (more = false) => {
     if (!m.okName(v.name, 30)) return name.fail('영양제 이름을 적어 주세요.');
     if (!v.slots.length) return slots.fail('먹는 시간대를 하나 이상 골라 주세요.');
     if (v.adding && v.add !== '' && !pour()) return;
     const c = v.count === '' ? null : num(v.count);
     if (c !== null && !m.okInt(c, 0, 100000)) return count.fail('남은 개수를 숫자로 적거나 비워 두세요.');
     const t = now(), data = { name: v.name.trim(), unit: v.unit, slots: v.slots, dose: v.dose };
-    if (!s) return save((st) => m.addSupplement(st, { id: uid(), ...data, count: c }, t.day, t.at), `${data.name}${josa(data.name)} 추가했습니다.`);
+    if (!s) {
+      const nid = uid();
+      if (!save((st) => m.addSupplement(st, { id: nid, ...data, count: c }, t.day, t.at), `${data.name}${josa(data.name)} 추가했습니다.`)) return;
+      fresh.push(nid, ...v.slots.map((slot) => `${t.day}${slot}${nid}`));
+      // 이어서 추가: 같은 시간대에 먹는 것을 연달아 넣는 일이 많아 시간대와 단위는 남긴다
+      if (more) { openPanel('supp', null, { ...v, more: true, name: '', dose: 1, count: '', base: null }, true); dirty = false; draftStore.set(null); $('#panel input').focus(); }
+      return;
+    }
     const changed = !stopped && (plan.dose !== v.dose || [...plan.slots].sort().join() !== [...v.slots].sort().join());
     save((st) => {
       const next = m.updateSupplement(st, id, data, t.day);
       return c === v.base ? next : c !== null && v.base !== null && v.added && c === v.base + v.added ? m.addStock(next, id, v.added, t.at) : m.setStock(next, id, c, t.at);
     }, changed ? '저장했습니다. 오늘부터 바뀝니다.' : '저장했습니다.');
   };
+  // 키보드의 완료: 추가할 때 시간대까지 골랐으면 바로 추가하고, 아니면 키보드만 내린다
+  onEnter($('input', name), () => { if (!s && v.name.trim() && v.slots.length) submit(v.more); else $('input', name).blur(); });
   let left = null;
-  if (s && !m.hasIntakes(get(), id)) left = el('button', { className: 'btn danger', textContent: '삭제', onclick: () => { const i = get().supplements.indexOf(s); save((st) => m.removeSupplement(st, id), `${s.name} 삭제했습니다.`, '되돌리기', () => commit((st) => ({ ...st, supplements: st.supplements.toSpliced(i, 0, s) }))); } });
+  if (!s) left = el('button', { className: 'btn soft', textContent: '추가하고 하나 더', onclick: () => submit(true) });
+  else if (!m.hasIntakes(get(), id)) left = el('button', { className: 'btn danger', textContent: '삭제', onclick: () => { const i = get().supplements.indexOf(s); save((st) => m.removeSupplement(st, id), `${s.name} 삭제했습니다.`, '되돌리기', () => commit((st) => ({ ...st, supplements: st.supplements.toSpliced(i, 0, s) }))); } });
   else if (stopped) left = el('button', { className: 'btn soft', textContent: '다시 먹기', onclick: () => save((st) => m.resumeSupplement(st, id, now().day), `${s.name}, 오늘부터 다시 먹습니다.`, '되돌리기', putSupp(s)) });
   else if (s) left = el('button', { className: 'btn danger', textContent: '그만 먹기', onclick: () => save((st) => m.stopSupplement(st, id, now().day), '내일부터 목록에서 빠집니다.', '되돌리기', putSupp(s)) });
-  return { v, title: s ? '영양제 수정' : '영양제 추가', body: stopped ? [name, count] : [name, slots, dose, count], foot: [left, primary(s ? '저장' : '영양제 추가', submit)] };
+  return { v, title: s ? '영양제 수정' : '영양제 추가', body: stopped ? [name, count] : [name, slots, dose, count], foot: [left, primary(s ? '저장' : '영양제 추가', () => submit())] };
 };
 const josa = (word) => { const c = word.charCodeAt(word.length - 1) - 0xac00; return c >= 0 && c < 11172 ? (c % 28 ? '을' : '를') : '을(를)'; };
-
-builders.order = (_, __, touch) => {
-  const list = el('div');
-  const draw = () => list.replaceChildren(...get().supplements.map((s, i, all) => {
-    const b = (name, label, off, k) => el('button', { className: 'icon', k: `${s.id}${k}`, 'aria-label': `${s.name} ${label}`, disabled: off, onclick: () => { if (commit((st) => m.moveSupplement(st, s.id, k))) { draw(); list.querySelector(`[data-k="${CSS.escape(`${s.id}${k}`)}"]`)?.focus(); } } }, icon(name));
-    return el('div', { className: 'order two-act' }, el('span', { textContent: s.name }), b('up', '위로', !i, -1), b('down', '아래로', i === all.length - 1, 1));
-  }));
-  draw(); return { v: null, title: '영양제 순서', body: [list], foot: [primary('완료', () => closePanel(true))] };
-};
 
 /* 음료 */
 builders.drink = (arg, draft, touch) => {
@@ -111,6 +119,7 @@ builders.drink = (arg, draft, touch) => {
     const text = `${rec.drink} ${n(rec.amount)}mL${old ? ' 고쳤습니다.' : ' 기록했습니다.'}`;
     const undo = () => commit((s) => (old ? { ...s, drinks: s.drinks.map((d) => (d.id === old.id ? old : d)) } : m.removeDrink(s, rec.id)));
     if (!save((s) => m.saveDrink(s, rec), text, '되돌리기', undo)) return;
+    if (!old) fresh.push(rec.id);
     if (again) { openPanel('drink', arg, { id: uid(), drink: v.drink, amount: '', date: v.date, time: '' }, true); dirty = false; draftStore.set(null); }
   };
   const left = old ? el('button', { className: 'btn danger', textContent: '삭제', onclick: () => save((s) => m.removeDrink(s, old.id), `${old.drink} ${n(old.amount)}mL 삭제했습니다.`, '되돌리기', () => commit((s) => ({ ...s, drinks: [...s.drinks, old] }))) })
@@ -131,61 +140,90 @@ builders.goal = (_, draft, touch) => {
   return { v, title: '하루 목표', body: [goal, el('details', { className: 'how' }, el('summary', { textContent: '체중으로 참고값 보기' }), el('div', { className: 'pair' }, field('체중', withUnit('kg', { value: v.kg, placeholder: '예: 60', oninput: (e) => { v.kg = e.target.value; keep(); } })), field('활동량', act)), res, put)],
     foot: [primary('저장', () => { const g = num(v.goal); if (!m.okInt(g, 1, 20000)) return goal.fail('1부터 20,000 사이의 숫자로 적어 주세요.'); save((s) => (m.goalOn(s, now().day) === g ? s : m.setGoal(s, g, now().day)), '저장했습니다. 목표는 오늘부터 바뀝니다.'); })] };
 };
+// 목록 창: 추가·삭제·순서는 누르는 즉시 저장한다. 맨 위 한 줄에서 이어서 추가한다
+function addLine(boxes, put) {
+  const err = el('p', { className: 'err', role: 'alert', hidden: true });
+  const fail = (text, box) => { err.textContent = text ?? ''; err.hidden = !text; boxes.forEach((b) => b.setAttribute('aria-invalid', b === box)); box?.focus(); };
+  const run = () => { if (put(fail)) { fail(); if (touchy.matches) document.activeElement.blur(); else boxes.at(-1).focus(); } };
+  const go = el('button', { type: 'button', className: 'btn primary', textContent: '추가', onmousedown: (e) => e.preventDefault(), onclick: run });   // 키보드가 먼저 내려가 두 번 눌러야 하는 일을 막는다
+  boxes.forEach((b) => { b.addEventListener('input', () => fail()); if (b.matches('input')) onEnter(b, run); });
+  return el('div', { className: 'add' }, el('div', { className: 'add-line' }, boxes.map((b) => b.closest('.unit') ?? b), go), err);
+}
+const keepFocus = (list, nodes) => { const k = document.activeElement?.dataset.k; list.replaceChildren(...nodes); if (!k) return; const q = (x) => list.querySelector(`[data-k="${CSS.escape(x)}"]`), b = q(k); (b?.disabled ? q(k.replace(/^(up|down)/, 'grip')) : b)?.focus({ preventScroll: true }); };
+const remove = (label, onclick) => el('button', { type: 'button', className: 'icon del', 'aria-label': `${label} 삭제`, onclick }, icon('x'));
+
 builders.quick = (_, draft, touch) => {
-  const v = draft ?? { favs: get().water.favorites.map((f) => [...f]), drink: Object.keys(get().water.rates)[0], ml: '' }, list = el('div');
-  const draw = () => list.replaceChildren(...(v.favs.length ? v.favs.map((f, i) => {
-    const b = (name, label, off, fn) => el('button', { type: 'button', className: 'icon', 'aria-label': `${f[0]} ${f[1]}mL ${label}`, disabled: off, onclick: () => { fn(); draw(); touch(); } }, icon(name));
-    return el('div', { className: 'order' }, el('span', { textContent: f[0] }), el('b', { textContent: `${n(f[1])}mL` }), b('up', '위로', !i, () => v.favs.splice(i - 1, 0, v.favs.splice(i, 1)[0])), b('down', '아래로', i === v.favs.length - 1, () => v.favs.splice(i + 1, 0, v.favs.splice(i, 1)[0])), b('x', '삭제', false, () => v.favs.splice(i, 1)));
-  }) : [el('p', { className: 'empty', textContent: '버튼이 없습니다. 아래에서 추가하세요.' })]));
-  draw();
-  const sel = el('select', { className: 'input', onchange: (e) => { v.drink = e.target.value; touch(); } }, options(Object.keys(get().water.rates), v.drink));
-  const ml = field('양', withUnit('mL', { value: v.ml, placeholder: '예: 250', oninput: (e) => { v.ml = e.target.value; touch(); } }));
-  const put = () => {
-    const a = num(v.ml); if (!m.okInt(a, 1, 10000)) { ml.fail('1부터 10,000 사이로 적어 주세요.'); return false; }
-    if (v.favs.some((f) => f[0] === sel.value && f[1] === a)) { ml.fail('이미 있는 버튼입니다.'); return false; }
-    if (v.favs.length >= m.MAX_FAVORITES) { ml.fail(`버튼은 ${m.MAX_FAVORITES}개까지입니다.`); return false; }
-    v.favs.push([sel.value, a]); v.ml = ''; $('input', ml).value = ''; draw(); touch(); return true;
+  const names = Object.keys(get().water.rates), v = { drink: names.includes(draft?.drink) ? draft.drink : names[0], ml: draft?.ml ?? '' }, list = el('div');
+  const put = (fn) => commit((s) => ({ ...s, water: { ...s.water, favorites: fn(s.water.favorites) } })), same = (a) => (f) => f[0] === a[0] && f[1] === a[1];
+  const draw = () => {
+    const favs = get().water.favorites;
+    keepFocus(list, favs.length ? [sortable(favs.map((f, i) => {
+      const title = `${f[0]} ${n(f[1])}mL`;
+      return { key: `fav${f[0]}${f[1]}`, title, node: el('div', { className: 'order', k: `fav${f[0]}${f[1]}` }, el('span', {}, ink(f[0])), el('b', {}, ink(`${n(f[1])}mL`)), remove(title, () => {
+        if (put((x) => x.toSpliced(i, 1))) toast(`${title} 버튼을 삭제했습니다.`, '되돌리기', () => put((x) => (x.some(same(f)) || x.length >= m.MAX_FAVORITES ? x : x.toSpliced(i, 0, f)))); })) };
+    }), (from, to) => put((x) => m.moved(x, from, to)))] : [el('p', { className: 'empty', textContent: '버튼이 없습니다. 위에서 추가하세요.' })]);
   };
-  return { v, title: '빠른 기록 버튼', body: [list, el('h3', { className: 'sub', textContent: '버튼 추가' }), el('div', { className: 'pair gap' }, field('음료', sel), ml), el('button', { type: 'button', className: 'btn wide soft flat', textContent: '목록에 추가', onclick: put })],
-    foot: [primary('저장', () => { if (v.ml !== '' && !put()) return; save((s) => ({ ...s, water: { ...s.water, favorites: v.favs } }), '저장했습니다.'); })] };
+  draw();
+  const sel = el('select', { className: 'input', 'aria-label': '음료', onchange: (e) => { v.drink = e.target.value; if (v.ml) touch(); } }, options(names, v.drink));
+  const box = withUnit('mL', { value: v.ml, placeholder: '예: 250', 'aria-label': '양', oninput: (e) => { v.ml = e.target.value; touch(v.ml !== ''); } }), ml = $('input', box);
+  const add = addLine([sel, ml], (fail) => {
+    const f = [v.drink, num(v.ml)], favs = get().water.favorites;
+    if (!m.okInt(f[1], 1, 10000)) return fail('양을 1부터 10,000 사이로 적어 주세요.', ml);
+    if (favs.some(same(f))) return fail('이미 있는 버튼입니다.', ml);
+    if (favs.length >= m.MAX_FAVORITES) return fail(`버튼은 ${m.MAX_FAVORITES}개까지입니다. 하나를 지우고 추가하세요.`, ml);
+    if (!put((x) => [...x, f])) return false;
+    v.ml = ml.value = ''; touch(false); flash([`fav${f[0]}${f[1]}`]); toast(`${f[0]} ${n(f[1])}mL 버튼을 추가했습니다.`); return true;
+  });
+  return { v, draw, title: '빠른 기록 버튼', lost: '적던 버튼은 추가하지 않았습니다.', body: [add, list] };
 };
 builders.rates = (_, draft, touch) => {
-  const v = draft ?? { rates: Object.entries(get().water.rates).map(([k, r]) => [k, String(r)]), name: '', rate: '' }, list = el('div'), fault = el('p', { className: 'err', role: 'alert', hidden: true });
-  const fail = (text) => { fault.textContent = text ?? ''; fault.hidden = !text; };
+  const v = { name: draft?.name ?? '', rate: draft?.rate ?? '' }, list = el('div');
   const okRate = (t) => t !== '' && Number(t) >= 0 && Number(t) <= 100;
-  const draw = () => list.replaceChildren(...v.rates.map((r) => el('div', { className: 'order rate' }, el('span', { textContent: r[0] }),
-    withUnit('%', { value: r[1], inputMode: 'decimal', 'aria-label': `${r[0]} 환산율`, oninput: (e) => { r[1] = e.target.value.trim(); fail(); touch(); } }),
-    r[0] === '물' ? el('span') : el('button', { type: 'button', className: 'icon', 'aria-label': `${r[0]} 삭제`, onclick: () => {
-      if (get().water.favorites.some((f) => f[0] === r[0])) return fail(`${r[0]}: 빠른 기록 버튼에서 먼저 지워 주세요.`);
-      v.rates.splice(v.rates.indexOf(r), 1); fail(); draw(); touch(); } }, icon('x')))));
-  draw();
-  const name = field('이름', input({ value: v.name, placeholder: '예: 보리차', maxLength: 24, oninput: (e) => { v.name = e.target.value; touch(); } })), rate = field('환산율', withUnit('%', { value: v.rate, placeholder: '예: 100', inputMode: 'decimal', oninput: (e) => { v.rate = e.target.value.trim(); touch(); } }));
-  const put = () => {
-    const k = v.name.trim(); if (!m.okName(k, 24)) { name.fail('음료 이름을 적어 주세요.'); return false; }
-    if (v.rates.some((r) => r[0].toLowerCase() === k.toLowerCase())) { name.fail('이미 있는 음료입니다.'); return false; }
-    if (!okRate(v.rate)) { rate.fail('0부터 100 사이로 적어 주세요.'); return false; }
-    v.rates.push([k, v.rate]); v.name = v.rate = ''; $('input', name).value = $('input', rate).value = ''; draw(); touch(); return true;
+  const put = (fn, how) => commit((s) => ({ ...s, water: { ...s.water, rates: Object.fromEntries(fn(Object.entries(s.water.rates))) } }), how);
+  const setRate = (k, r, how) => put((x) => x.map((e) => (e[0] === k ? [k, r] : e)), how);
+  const row = ([k, rate], i) => {
+    let was = rate, now = rate;                  // 적는 대로 저장하고, 칸을 벗어나면 알린다
+    return el('div', { className: 'order rate', k: `rate${k}` }, el('span', {}, ink(k)),
+      withUnit('%', { value: rate, inputMode: 'decimal', 'aria-label': `${k} 환산율`, oninput: (e) => { const t = e.target.value.trim(); if (okRate(t) && setRate(k, Number(t), { quiet: true })) now = Number(t); }, onchange: (e) => {
+        if (!okRate(e.target.value.trim())) { setRate(k, was, { quiet: true }); e.target.value = now = was; return toast(`0부터 100 사이로 적어 주세요. ${k} 환산율은 ${was}% 그대로입니다.`); }
+        const old = was; if (now === old) return; was = now; toast(`${k} 환산율을 ${now}%로 바꿨습니다.`, '되돌리기', () => setRate(k, old)); } }),
+      k === '물' ? el('span') : remove(k, () => {
+        if (get().water.favorites.some((f) => f[0] === k)) return toast(`${k}: 빠른 기록 버튼에서 먼저 지워 주세요.`);
+        if (put((x) => x.filter((e) => e[0] !== k))) toast(`${k}${josa(k)} 삭제했습니다.`, '되돌리기', () => put((x) => (x.some((e) => e[0] === k) ? x : x.toSpliced(i, 0, [k, was])))); }));
   };
-  return { v, title: '음료와 환산율', body: [el('p', { className: 'meta first', textContent: '마신 양 중 수분으로 치는 비율입니다. 다음 기록부터 적용합니다.' }), list, fault, el('h3', { className: 'sub', textContent: '음료 추가' }), el('div', { className: 'pair gap' }, name, rate), el('button', { type: 'button', className: 'btn wide soft flat', textContent: '목록에 추가', onclick: put })],
-    foot: [primary('저장', () => {
-      if ((v.name.trim() || v.rate) && !put()) return;
-      const bad = v.rates.find((r) => !okRate(r[1])); if (bad) return fail(`${bad[0]}: 0부터 100 사이로 적어 주세요.`);
-      save((s) => ({ ...s, water: { ...s.water, rates: Object.fromEntries(v.rates.map(([k, r]) => [k, Number(r)])) } }), '저장했습니다.');
-    })] };
+  const draw = () => keepFocus(list, Object.entries(get().water.rates).map(row));
+  draw();
+  const note = () => touch(v.name.trim() !== '' || v.rate !== '');
+  const name = input({ value: v.name, placeholder: '새 음료 이름', 'aria-label': '새 음료 이름', maxLength: 24, enterKeyHint: 'done', oninput: (e) => { v.name = e.target.value; note(); } });
+  const box = withUnit('%', { value: v.rate, placeholder: '환산율', 'aria-label': '새 음료 환산율', inputMode: 'decimal', oninput: (e) => { v.rate = e.target.value.trim(); note(); } }), rate = $('input', box);
+  const add = addLine([name, rate], (fail) => {
+    const k = v.name.trim();
+    if (!m.okName(k, 24)) return fail('음료 이름을 적어 주세요.', name);
+    if (Object.keys(get().water.rates).some((x) => x.toLowerCase() === k.toLowerCase())) return fail('이미 있는 음료입니다.', name);
+    if (!okRate(v.rate)) return fail('환산율을 0부터 100 사이로 적어 주세요.', rate);
+    if (!put((x) => [...x, [k, Number(v.rate)]])) return false;
+    v.name = v.rate = name.value = rate.value = ''; touch(false); flash([`rate${k}`]); toast(`${k}${josa(k)} 추가했습니다.`); return true;
+  });
+  return { v, draw, title: '음료와 환산율', lost: '적던 음료는 추가하지 않았습니다.', body: [el('p', { className: 'meta first', textContent: '마신 양 중 수분으로 치는 비율입니다. 다음 기록부터 적용합니다.' }), add, list] };
 };
 
 /* 불러오기 */
 let picked = null;
-export const askRestore = (backup, run) => { picked = { backup, run }; openPanel('restore'); };
+export const askRestore = (backup, run, kept = '') => { picked = { backup, run, kept }; openPanel('restore'); };
 builders.restore = () => {
   if (!picked) return null;
-  const { backup, run } = picked, s = get(), b = backup.data;
+  const { backup, run, kept } = picked, s = get(), b = backup.data;
   const row = (name, a, c) => el('div', { className: 'order compare' }, el('span', { textContent: name }), el('span', { textContent: n(a) }), el('span', { textContent: n(c) }));
-  return { v: null, title: '백업 불러오기', body: [
-    el('p', { className: 'first', textContent: '이 기기에 이미 기록이 있습니다. 어떻게 할까요?' }),
-    el('div', { className: 'order compare meta' }, el('span'), el('span', { textContent: '이 기기' }), el('span', { textContent: '백업 파일' })),
+  return { v: null, title: kept ? '보관한 기록' : '백업 불러오기', body: [
+    el('p', { className: 'first', textContent: kept ? `${kept}에 보관한 기록입니다. 어떻게 할까요?` : '이 기기에 이미 기록이 있습니다. 어떻게 할까요?' }),
+    el('div', { className: 'order compare meta' }, el('span'), el('span', { textContent: kept ? '지금' : '이 기기' }), el('span', { textContent: kept ? '보관한 것' : '백업 파일' })),
     row('영양제', s.supplements.length, b.supplements.length), row('영양제 체크', s.intakes.length, b.intakes.length), row('음료', s.drinks.length, b.drinks.length),
-    el('button', { className: 'btn primary wide space', textContent: '합치기', onclick: () => run('merge') }), el('p', { className: 'meta', textContent: '이 기기의 기록과 설정은 그대로 두고, 없는 기록만 더합니다.' }),
-    el('button', { className: 'btn danger wide space', textContent: '모두 바꾸기', onclick: () => run('replace') }), el('p', { className: 'meta', textContent: '이 기기의 기록과 설정을 지우고 백업 파일의 내용으로 바꿉니다.' })],
+    el('button', { className: 'btn primary wide space', textContent: '합치기', onclick: () => run('merge') }), el('p', { className: 'meta', textContent: `${kept ? '지금' : '이 기기의'} 기록과 설정은 그대로 두고, 없는 기록만 더합니다.` }),
+    el('button', { className: 'btn danger wide space', textContent: '모두 바꾸기', onclick: () => run('replace') }), el('p', { className: 'meta', textContent: `기록과 설정을 모두 ${kept ? '그때의 것' : '백업 파일의 내용'}으로 바꿉니다. 지금 것은 자동 보관에 '바꾸기 전'으로 남깁니다.` })],
   foot: [el('button', { className: 'btn', textContent: '취소', onclick: () => closePanel(true) })] };
 };
+
+/* 자동 보관 */
+builders.keep = ({ rows, pick }) => ({ v: null, title: '자동 보관', body: [
+  el('p', { className: 'meta first', textContent: '매주 처음 열 때 기록을 보관하고 최근 4주분을 둡니다. 앱을 지우면 함께 사라집니다.' }),
+  rows.length ? el('div', { className: 'lines' }, rows.map((r) => el('button', { className: 'line', onclick: () => pick(r) }, el('span', {}, el('span', { className: 'name', textContent: r.title }), el('span', { className: 'meta', textContent: r.what })), el('span')))) : el('p', { className: 'empty', textContent: '아직 보관한 기록이 없습니다.' })] });

@@ -2,7 +2,7 @@
 import * as m from '../core/model.js';
 import { addDays, clock, dateKey, stamp } from '../core/date.js';
 import { commit, get } from '../store.js';
-import { $, el, icon, isIOS, longDate, n, toast } from './dom.js';
+import { $, el, flash, icon, ink, isIOS, longDate, n, toast } from './dom.js';
 import { openPanel } from './panels.js';
 import { ui, keepView, lead } from './view.js';
 
@@ -16,7 +16,7 @@ export function pillRow(item, date, done) {
   return el('button', { className: 'pill', role: 'checkbox', 'aria-checked': item.taken, k: `${date}${slot}${supp.id}`, onclick: (e) => {
     const on = e.currentTarget.getAttribute('aria-checked') !== 'true', t = now();
     if (commit((s) => m.setIntakes(s, date, [item], on, t.day, t.at), { quiet: true })) done(on);
-  } }, el('span', { className: 'dot' }), el('span', { className: 'name', textContent: supp.name }),
+  } }, el('span', { className: 'dot' }), el('span', { className: 'name' }, ink(supp.name)),
   low ? el('span', { className: 'badge warn', textContent: `${m.daysLeft(get(), supp)}일분 남음` }) : el('span'), el('span', { className: 'dose', textContent: `${item.dose}${supp.unit}` }));
 }
 
@@ -84,8 +84,8 @@ function head() {
 
 export function drinkLines(list) {
   return el('div', { className: 'lines' }, list.map((d) => el('button', { className: 'line', k: d.id, onclick: () => openPanel('drink', { id: d.id }) },
-    el('span', {}, el('span', { className: 'name', textContent: d.drink }), el('span', { className: 'meta', textContent: d.time })),
-    el('span', { className: 'val' }, `${n(d.amount)}mL`, d.water !== d.amount && el('span', { className: 'meta', textContent: `수분 ${n(d.water)}mL` })))));
+    el('span', {}, el('span', { className: 'name' }, ink(d.drink)), el('span', { className: 'meta', textContent: d.time })),
+    el('span', { className: 'val' }, ink(`${n(d.amount)}mL`), d.water !== d.amount && el('span', { className: 'meta', textContent: `수분 ${n(d.water)}mL` })))));
 }
 function waterCard() {
   const card = el('section', { className: 'card water', 'aria-label': '물' }), bar = el('i');
@@ -97,7 +97,7 @@ function waterCard() {
       el('div', { className: 'bar pc' }, bar),
       s.water.favorites.length ? el('div', { className: 'quick' }, s.water.favorites.map(([drink, amount]) => el('button', { k: `q${drink}${amount}`, onclick: () => {
         const q = now(), id = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
-        if (commit((x) => m.saveDrink(x, { id, drink, amount, date: q.day, time: q.time }))) toast(`${drink} ${n(amount)}mL 기록했습니다.`, '되돌리기', () => commit((x) => m.removeDrink(x, id)));
+        if (commit((x) => m.saveDrink(x, { id, drink, amount, date: q.day, time: q.time }))) { flash([id], false); toast(`${drink} ${n(amount)}mL 기록했습니다.`, '되돌리기', () => commit((x) => m.removeDrink(x, id))); }
       } }, el('span', { textContent: drink }), el('b', { textContent: `${n(amount)}mL` })))) : '',
       el('button', { className: 'btn wide', k: 'other', textContent: '다른 음료나 양 기록', onclick: () => openPanel('drink') }),
       ...(list.length ? [el('h3', { className: 'sub' }, '오늘 마신 음료', el('span', { className: 'meta', textContent: `${list.length}번` })), drinkLines(list)] : []));

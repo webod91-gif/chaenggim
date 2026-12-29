@@ -48,11 +48,12 @@ export const resumeSupplement = (state, id, today) => editSupp(state, id, (s) =>
 });
 export const hasIntakes = (state, id) => state.intakes.some((i) => i.supplementId === id);
 export const removeSupplement = (state, id) => (hasIntakes(state, id) ? state : { ...state, supplements: state.supplements.filter((s) => s.id !== id) });
-export function moveSupplement(state, id, step) {
-  const list = [...state.supplements], i = list.findIndex((s) => s.id === id), j = i + step;
-  if (i < 0 || j < 0 || j >= list.length) return state;
-  [list[i], list[j]] = [list[j], list[i]];
-  return { ...state, supplements: list };
+// 목록에서 from번째를 to번째로 옮긴다
+export function moved(list, from, to) { const next = [...list]; next.splice(to, 0, ...next.splice(from, 1)); return next; }
+// 먹고 있는 영양제끼리만 순서를 바꾼다. 그만 먹는 것은 제자리에 남는다
+export function moveSupplement(state, from, to) {
+  const using = moved(state.supplements.filter((s) => !isStopped(s)), from, to);
+  return { ...state, supplements: state.supplements.map((s) => (isStopped(s) ? s : using.shift())) };
 }
 
 /* 체크 */

@@ -1,8 +1,9 @@
 // 시작점: 저장을 읽고, 탭을 연결하고, 날짜가 바뀌는 것을 지켜본다.
-import { dateKey } from './core/date.js';
-import { start, trouble } from './store.js';
+import { dateKey, stamp } from './core/date.js';
+import { get, start, trouble } from './store.js';
+import { keepWeekly } from './keep.js';
 import { $, toast } from './ui/dom.js';
-import { closePanel, resumeDraft } from './ui/panels.js';
+import { closePanel, resumeDraft, syncPanel } from './ui/panels.js';
 import { markPart, pulse, refresh, renderToday, showPart } from './ui/today.js';
 import { renderHistory } from './ui/history.js';
 import { renderSettings } from './ui/settings.js';
@@ -32,17 +33,21 @@ segs.forEach((b) => {
 $('#back').onclick = () => closePanel();
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
 
-start(() => (ui.tab === 'today' ? refresh() : redraw()), () => toast('저장하지 못했습니다. 기기의 저장 공간을 확인한 뒤 다시 눌러 주세요.'));
+start(() => { ui.tab === 'today' ? refresh() : redraw(); syncPanel(); }, () => toast('저장하지 못했습니다. 기기의 저장 공간을 확인한 뒤 다시 눌러 주세요.'));
 show(); keepView(); resumeDraft();
 if (trouble === 'blocked') toast('이 브라우저에서는 기록을 저장할 수 없습니다. 개인정보 보호 모드를 끄고 다시 여세요.');
-if (trouble === 'damaged') toast('저장된 기록을 읽지 못해 따로 보관했습니다. 백업 파일이 있으면 설정에서 불러오세요.');
+if (trouble === 'damaged') toast('저장된 기록을 읽지 못해 따로 두었습니다. 설정의 자동 보관이나 백업 파일에서 되돌릴 수 있습니다.');
+
+// 보관하지 못해도 기록하는 데는 지장이 없다
+const keep = () => { const d = new Date(); keepWeekly(get(), dateKey(d), stamp(d)).catch(() => {}); };
+keep();
 
 let day = dateKey(new Date()), beat = pulse();
 function tick() {
   if (document.hidden) return;
   const d = dateKey(new Date()), b = pulse(), turned = d !== day;
   if (!turned && b === beat) return;
-  day = d; beat = b;
+  day = d; beat = b; if (turned) keep();
   if (turned && $('#panel').hidden) { resetView(); show(); scrollTo(0, 0); }   // 입력 중이면 창은 그대로 둔다
   else if (ui.tab === 'today') refresh(); else if (turned) redraw();
 }

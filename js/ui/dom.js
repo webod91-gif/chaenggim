@@ -9,7 +9,7 @@ export function el(tag, props = {}, ...kids) {
   }
   e.append(...kids.flat().filter((c) => c != null && c !== false)); return e;
 }
-const PATHS = { left: 'm15 6-6 6 6 6', right: 'm9 6 6 6-6 6', up: 'm6 15 6-6 6 6', down: 'm6 9 6 6 6-6', x: 'M6 6l12 12M18 6 6 18', minus: 'M6 12h12', plus: 'M6 12h12M12 6v12', drop: 'M12 3c-3 4-6.5 7-6.5 11.2a6.5 6.5 0 0 0 13 0C18.5 10 15 7 12 3Z' };
+const PATHS = { left: 'm15 6-6 6 6 6', right: 'm9 6 6 6-6 6', up: 'm6 15 6-6 6 6', down: 'm6 9 6 6 6-6', x: 'M6 6l12 12M18 6 6 18', grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01', minus: 'M6 12h12', plus: 'M6 12h12M12 6v12', drop: 'M12 3c-3 4-6.5 7-6.5 11.2a6.5 6.5 0 0 0 13 0C18.5 10 15 7 12 3Z' };
 export function icon(name, cls = '') {
   const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); if (cls) s.setAttribute('class', cls);
@@ -26,6 +26,22 @@ export function toast(text, label, action) {
   t.replaceChildren(el('span', { textContent: text }), ...(action ? [el('button', { textContent: label, onclick: () => { t.hidden = true; action(); } })] : []));
   t.classList.toggle('plain', !action); t.hidden = false;
   clearTimeout(timer); timer = setTimeout(() => { t.hidden = true; }, action ? 6000 : 3500);
+}
+
+// 형광펜: 방금 추가한 줄의 글자(.ink)에 한 번 긋는다. 안 보이는 자리면 그리로 옮긴 뒤에 긋는다
+export const ink = (text) => el('span', { className: 'ink', textContent: text });
+export function flash(keys, move = true) {
+  const rows = keys.map((k) => $(`[data-k="${CSS.escape(k)}"]`)).filter((r) => r?.getClientRects().length); if (!rows.length) return;
+  const { top, bottom } = rows[0].getBoundingClientRect(), away = move && (top < 70 || bottom > innerHeight - (rows[0].closest('.panel') ? 16 : 140));
+  if (away) rows[0].scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' });
+  setTimeout(() => rows.forEach((r) => { r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 2400); }), away && !still() ? 400 : 0);
+}
+// 한글을 쓰는 중에 누른 Enter는 글자가 확정된 다음에 듣는다
+export function onEnter(box, run) {
+  let composing = false, later = false;
+  box.addEventListener('compositionstart', () => { composing = true; });
+  box.addEventListener('compositionend', () => { composing = false; if (later) { later = false; setTimeout(run); } });
+  box.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; e.preventDefault(); if (composing) later = true; else setTimeout(run); });
 }
 
 let fid = 0;

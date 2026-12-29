@@ -111,7 +111,11 @@ select.input{appearance:none;-webkit-appearance:none;padding-right:36px;backgrou
 /* 10. 알림, 형광펜 */
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:90vw;
   padding:11px 18px;border-radius:var(--r-ctl);background:var(--toast);color:#fff;z-index:400}
-.mark{background:linear-gradient(transparent 20%,var(--mark) 20%,var(--mark) 88%,transparent 88%);color:inherit}
+/* 방금 추가한 글자에 왼쪽부터 긋고 옅어진다. 움직임 줄이기에서는 칠해진 채로 잠깐 보인다 */
+@property --pen{syntax:"<color>";inherits:true;initial-value:transparent}
+.flash .ink{--pen:var(--mark);background:linear-gradient(transparent 14%,var(--pen) 14%,var(--pen) 90%,transparent 90%) no-repeat 0 0/100% 100%;-webkit-box-decoration-break:clone;box-decoration-break:clone;
+  margin:0 -3px;padding:0 3px;border-radius:3px;animation:pen 2.4s ease forwards}
+@keyframes pen{0%{background-size:0 100%}16%,72%{background-size:100% 100%;--pen:var(--mark)}100%{background-size:100% 100%;--pen:transparent}}
 
 /* 15. 휴대폰·터치·움직임·인쇄 (반응형 규칙은 늘 파일 끝에) */
 @media (max-width:1023px){
@@ -251,8 +255,8 @@ main{max-width:1184px;padding-top:24px}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .unit{position:relative}.unit .input{padding-right:44px}.unit::after{content:attr(data-unit);position:absolute;right:14px;top:10px;color:var(--text-2);font-size:var(--fs-item);pointer-events:none}
 .stepper{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;height:44px;box-shadow:inset 0 0 0 1px var(--line-input);border-radius:var(--r-ctl);text-align:center;font-size:var(--fs-item)}
-.order{display:grid;grid-template-columns:minmax(0,1fr) auto 40px 40px 40px;align-items:center;min-height:56px;border-top:1px solid var(--line)}
-.order:first-child{border-top:0}.order .icon{width:40px}.order b{padding-right:8px;font-weight:600;white-space:nowrap}
+.order{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;align-items:center;min-height:56px;border-top:1px solid var(--line)}
+.order:first-child{border-top:0}.order b{padding-right:8px;font-weight:600;white-space:nowrap}
 
 /* 알림 */
 .toast{display:flex;align-items:center;gap:14px;padding:6px 8px 6px 18px;min-height:52px;width:max-content}
@@ -266,13 +270,24 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .input[aria-invalid=true]{border-color:var(--danger)}
 .chips.above{margin-bottom:8px}
 .pair>.field{margin-bottom:0}.pair.gap{margin-top:8px}
-.acts{display:flex;gap:8px}.acts .btn:not(.soft){background:var(--surface);box-shadow:inset 0 0 0 1px var(--edge)}
-.order.two-act{grid-template-columns:minmax(0,1fr) 44px 44px}.order.two-act .icon{width:44px}
-.order.rate{grid-template-columns:minmax(0,1fr) 116px 44px;gap:8px}.order.rate .icon{width:44px}.order.rate .input{text-align:right}
+/* 순서를 바꾸는 목록: 손잡이, 내용, 누르면 나오는 화살표 */
+.sort{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;border-top:1px solid var(--line);background:var(--surface)}
+.sort:first-child{border-top:0}.sort.one{grid-template-columns:minmax(0,1fr)}.sort>.line,.sort>.order{border-top:0}
+.grip{margin-left:-12px;color:var(--line-input);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.grip svg{stroke-width:2.6}
+.arrows{display:flex}.sort.armed .grip{color:var(--accent-text)}.sort.armed .del{display:none}.sort.armed>.line{grid-template-columns:minmax(0,1fr) auto}.sort.armed>.line::after{display:none}.sort.armed>.order{grid-template-columns:minmax(0,1fr) auto}
+.sorting>.sort:not(.drag),.sort.land{transition:transform .16s var(--ease-out)}
+.sort.drag{position:relative;z-index:3;border-top-color:transparent;border-radius:var(--r-ctl);box-shadow:0 6px 20px rgba(var(--shadow),.2)}.sort.drag .grip{cursor:grabbing}
+/* 한 줄 추가 */
+.add{margin-bottom:10px;padding-bottom:16px;border-bottom:1px solid var(--edge)}.meta.first+.add{margin-top:14px}
+.add-line{display:grid;grid-template-columns:minmax(0,1fr) 112px auto;gap:8px}.add-line .btn{min-width:64px}
+.meta.first+.lines{margin-top:8px}
+.panel-body:last-child{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+.lines.kept{margin:10px 0 -8px;border-top:1px solid var(--line)}
+.order.rate{grid-template-columns:minmax(0,1fr) 116px 44px;gap:8px}.order.rate .input{text-align:right}
 .order.compare{grid-template-columns:minmax(0,1fr) 84px 84px;min-height:44px}.order.compare>:not(:first-child){text-align:right}
 .panel-foot>.btn{min-height:48px}
 .first{margin-top:0}.space{margin-top:20px}.space+.meta{margin:6px 0 0}
-.sub.top{margin-top:0;padding-top:0;border-top:0}
+.sub.bare{margin-top:0;padding-top:0;border-top:0}
 .how{margin-top:4px}.how summary{display:flex;align-items:center;min-height:44px;color:var(--accent-text);font-weight:600;cursor:pointer}
 .how .pair{margin-top:8px}
 /* 아이폰은 상태 표시줄 뒤를 바탕색으로 칠한다. 바탕을 머리와 같은 짙은 색으로 두고, 본문만 밝게 깐다 */
@@ -313,5 +328,5 @@ main{flex:1 0 auto;width:100%;border-image:conic-gradient(var(--bg) 0 0) fill 0/
   .panel{max-width:668px;margin:0 auto;padding-bottom:0}
   .toast{bottom:calc(76px + env(safe-area-inset-bottom))}
 }
-@media (max-width:1023px){html.has-panel{overflow:hidden}}
+@media (max-width:1023px){html.has-panel{overflow:hidden}html.has-panel .toast{top:calc(12px + env(safe-area-inset-top));bottom:auto}}   /* 아래에서 올라온 창의 목록을 가리지 않게 */
 @media (max-width:1023px) and (display-mode:standalone){.lead{padding-top:calc(30px + env(safe-area-inset-top))}}   /* iOS가 상태 표시줄 아래까지 흐리게 한다 */

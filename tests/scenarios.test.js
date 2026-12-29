@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as m from '../js/core/model.js';
 import { addDays, daysBetween, isDate } from '../js/core/date.js';
 import { isBlank, makeBackup, mergeBackup, readBackup, readState } from '../js/core/backup.js';
+import { makeKept, oldKept, weekOf } from '../js/core/keep.js';
 import { makeCalendar } from '../js/core/ics.js';
 
 const T = '2026-12-29';
@@ -178,4 +179,22 @@ test('3년치 기록도 한 달을 바로 계산한다', () => {
   s = { ...s, intakes, drinks };
   const t = performance.now(), c = m.monthOf(s, 2026, 11, T);
   assert.equal(c.full, 29); assert.ok(performance.now() - t < 200);
+});
+
+test('순서: 끌어 옮긴 자리로 가고, 그만 먹는 것은 제자리', () => {
+  let s = m.emptyState();
+  for (const id of ['a', 'b', 'c', 'd']) s = m.addSupplement(s, { id, name: id, unit: '정', slots: ['morning'], dose: 1, count: null }, '2026-12-01', '2026-12-01T08:00');
+  const order = (x) => x.supplements.map((v) => v.id).join('');
+  assert.equal(order(m.moveSupplement(s, 0, 3)), 'bcda');
+  assert.equal(order(m.moveSupplement(s, 3, 1)), 'adbc');
+  s = m.stopSupplement(s, 'b', '2026-12-01');
+  assert.equal(order(m.moveSupplement(s, 0, 2)), 'cbda');
+  assert.equal(order(s), 'abcd');
+});
+test('자동 보관: 월요일로 묶고 최근 4주만, 바꾸기 전 것은 세지 않는다', () => {
+  assert.deepEqual(['2026-12-28', '2026-12-29', '2027-01-03', '2027-01-04'].map(weekOf), ['2026-12-28', '2026-12-28', '2026-12-28', '2027-01-04']);
+  assert.deepEqual(oldKept(['2026-12-07', 'before', '2026-12-28', '2026-11-30', '2026-12-21', '2026-12-14']), ['2026-11-30']);
+  assert.deepEqual(oldKept(['before', '2026-12-28']), []);
+  const s = m.saveDrink(m.emptyState(), { id: 'x', drink: '물', amount: 180, date: '2026-12-29', time: '09:00' }), k = makeKept(s, '2026-12-28', '2026-12-29T09:00:00.000');
+  assert.equal(k.drinks, 1); assert.deepEqual(readState(JSON.parse(k.raw)), s);
 });
