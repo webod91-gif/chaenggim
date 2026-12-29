@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>챙김</title>
+<meta name="description" content="영양제와 물을 한 화면에서 챙기는 기록 앱">
+<meta name="theme-color" content="#12336A" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#17335F" media="(prefers-color-scheme:dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="챙김">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no,date=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <b>챙김</b>
+  <nav class="tabs" aria-label="메뉴">
+    <button data-tab="today"><svg viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="8" rx="4" transform="rotate(-45 12 12)"/><path d="m9.2 9.2 5.6 5.6"/></svg>오늘</button>
+    <button data-tab="history"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>내역</button>
+    <button data-tab="settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>설정</button>
+  </nav>
+</header>
+<section class="lead">
+  <div class="seg" id="seg" role="tablist" aria-label="오늘 챙길 것" hidden>
+    <button role="tab" id="segSupp" data-part="supp">영양제 <span></span></button>
+    <button role="tab" id="segWater" data-part="water">물 <span></span></button>
+  </div>
+  <div aria-live="polite"><span id="leadTop"></span><b id="leadBig"></b><span id="leadSub"></span></div>
+  <div class="lead-bar" id="leadBar" hidden><i></i></div>
+</section>
+<main id="main"></main>
+<div class="backdrop panel-back" id="back" hidden></div>
+<aside class="panel" id="panel" role="dialog" aria-labelledby="panelTitle" tabindex="-1" hidden></aside>
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
