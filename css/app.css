@@ -278,7 +278,7 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 /* 아이폰은 상태 표시줄 뒤를 바탕색으로 칠한다. 바탕을 머리와 같은 짙은 색으로 두고, 본문만 밝게 깐다 */
 html,body{background:var(--deep)}
 body{display:flex;flex-direction:column}
-main{flex:1 0 auto;width:100%;background:var(--bg);box-shadow:0 0 0 100vmax var(--bg);clip-path:inset(0 -100vmax)}
+main{flex:1 0 auto;width:100%;border-image:conic-gradient(var(--bg) 0 0) fill 0//0 100vmax}   /* 화면 끝까지 한 번에 칠한다. 나눠 칠하면 이음매가 보인다 */
 .version{text-align:center}.card>.meta:last-child{margin-bottom:0}
 .tip{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;margin-bottom:14px;padding:14px 6px 14px 16px;border:1px solid var(--edge);border-radius:var(--r-card);background:var(--surface)}
 .tip p{margin:4px 0 0;color:var(--text-2)}
