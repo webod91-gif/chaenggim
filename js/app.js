@@ -1,16 +1,19 @@
 // 시작점: 저장을 읽고, 탭을 연결하고, 날짜가 바뀌는 것을 지켜본다.
 import { dateKey, stamp } from './core/date.js';
+import { swipe } from './ui/swipe.js';
 import { get, start, trouble } from './store.js';
 import { keepWeekly } from './keep.js';
 import { $, toast } from './ui/dom.js';
-import { closePanel, resumeDraft, syncPanel } from './ui/panels.js';
-import { markPart, pulse, refresh, renderToday, showPart } from './ui/today.js';
+import { closePanel, openPanel, resumeDraft, syncPanel } from './ui/panels.js';
+import { markPart, navOnly, pulse, refresh, renderToday, showPart } from './ui/today.js';
 import { renderHistory } from './ui/history.js';
 import { renderSettings } from './ui/settings.js';
 import { keepView, resetView, ui } from './ui/view.js';
 
-const tabs = document.querySelectorAll('[data-tab]'), segs = document.querySelectorAll('#seg button');
-const draw = () => ({ today: renderToday, history: () => renderHistory(redraw), settings: () => renderSettings(redraw) })[ui.tab]();
+const wide = matchMedia('(min-width:1024px)');   // PC는 영양제와 물이 나란히 있어 '오늘' 하나로 연다
+const tabs = document.querySelectorAll('[data-tab]');
+const drawTab = () => ({ today: renderToday, history: () => renderHistory(redraw), settings: () => renderSettings(redraw) })[ui.tab]();
+const draw = () => { drawTab(); navOnly(); };
 // 다시 그려도 보던 위치와 초점을 지킨다
 function redraw() {
   const y = scrollY, k = document.activeElement?.closest('#main') && document.activeElement.dataset.k;
@@ -18,18 +21,16 @@ function redraw() {
   if (k) document.querySelector(`#main [data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
 }
 function show() {
-  tabs.forEach((b) => (b.dataset.tab === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-  $('#seg').hidden = $('#leadBar').hidden = ui.tab !== 'today'; markPart(); draw();
+  $('#leadBar').hidden = ui.tab !== 'today'; markPart(); draw();
 }
 tabs.forEach((b) => { b.onclick = () => {
   closePanel();
   if (b.dataset.tab === 'history' && ui.tab === 'history') ui.month = ui.picked = null;   // 내역을 다시 누르면 오늘로
+  if (b.dataset.part && !wide.matches) { if (ui.tab === 'today') return slideTo(b.dataset.part); ui.part = b.dataset.part; }
   ui.tab = b.dataset.tab; keepView(); show(); scrollTo(0, 0);
 }; });
-segs.forEach((b) => {
-  b.onclick = () => { showPart(b.dataset.part); scrollTo(0, 0); };
-  b.onkeydown = (e) => { if (/^Arrow(Left|Right)$/.test(e.key)) { const o = b.nextElementSibling ?? b.previousElementSibling; o.click(); o.focus(); } };
-});
+const slideTo = swipe(showPart);
+$('#plus').onclick = () => (ui.tab === 'history' ? openPanel('drink', ui.picked ? { date: ui.picked } : undefined) : openPanel(ui.part === 'water' ? 'drink' : 'supp'));
 $('#back').onclick = () => closePanel();
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
 

@@ -11,7 +11,7 @@ import { askRestore, closePanel, openPanel } from './panels.js';
 import { sortable } from './sort.js';
 import { lead } from './view.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const line = (k, name, sub, val, onclick) => el('button', { className: 'line', k, onclick }, el('span', {}, el('span', { className: 'name' }, ink(name)), sub && el('span', { className: 'meta', textContent: sub })), el('span', { className: 'val' }, val ?? ''));
 const card = (title, right, ...kids) => el('section', { className: 'card' }, el('div', { className: 'card-head' }, el('h2', { textContent: title }), right), kids);
 

@@ -66,9 +66,14 @@ export function refresh(from = null, how = 'all') {
   water.draw(); head();
 }
 
+export function progress(q, pct) {   // 아래 메뉴: 그림이 차오르고, 이름 옆에 숫자
+  $('#navSupp').textContent = q.total ? `${q.taken}/${q.total}` : ''; $('#navWater').textContent = `${pct}%`;
+  $('#fillSupp').setAttribute('y', q.total ? 19 - 14 * q.taken / q.total : 24); $('#fillWater').setAttribute('y', 21 - 18 * Math.min(100, pct) / 100);
+}
+export function navOnly() { const s = get(), t = now(); progress(m.nowSlots(s, t.day, t.time), Math.floor(m.waterOn(s, t.day) / m.goalOn(s, t.day) * 100)); }
 function head() {
   const s = get(), t = now(), q = m.nowSlots(s, t.day, t.time), sum = m.waterOn(s, t.day), goal = m.goalOn(s, t.day), rest = goal - sum, pct = Math.floor(sum / goal * 100);
-  $('#segSupp span').textContent = q.total ? `${q.taken}/${q.total}` : ''; $('#segWater span').textContent = `${pct}%`;
+  progress(q, pct);
   const onWater = ui.part === 'water' && !wide.matches, day = longDate(t.d), count = `영양제 ${q.total}개 중 ${q.taken}개 먹음`;
   const at = (x) => (x.time >= '24:00' ? `${x.name} ${s.slotTimes[x.slot]}` : `${x.name} ${x.time}`);
   $('#leadBar i').style.width = `${Math.min(100, onWater ? pct : q.total ? q.taken / q.total * 100 : 0)}%`;
@@ -123,10 +128,13 @@ export function renderToday() {
   main.replaceChildren(...[homeTip(), two].filter(Boolean));
   if (boxes.length) refresh(); else { water.draw(); head(); }
 }
-export function showPart(p) {
-  ui.part = p; keepView(); markPart(); const two = $('.two', main); if (two) two.dataset.part = p; head();
+export function showPart(p, later = false) {   // later: 미는 움직임이 끝난 뒤 자리를 바꾼다
+  ui.part = p; keepView(); markPart(); const two = $('.two', main); if (two && !later) two.dataset.part = p; head();
 }
-export function markPart() { document.querySelectorAll('#seg button').forEach((b) => { const on = b.dataset.part === ui.part; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }); }
-wide.onchange = () => { if (ui.tab === 'today') head(); };
+export function markPart() {
+  const today = ui.tab === 'today'; document.documentElement.dataset.tabNow = ui.tab; $('#plus').setAttribute('aria-label', ui.tab === 'history' || (today && ui.part === 'water') ? '음료 기록' : '영양제 추가'); document.documentElement.dataset.on = today && !wide.matches ? ui.part : '';
+  document.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === ui.tab && (!today || wide.matches || b.dataset.part === ui.part) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+}
+wide.onchange = () => { markPart(); if (ui.tab === 'today') head(); };
 // 날짜가 바뀌거나 다음 시간대가 되면 화면을 맞춘다
 export const pulse = () => { const t = now(), q = m.nowSlots(get(), t.day, t.time); return [t.day, q.due?.slot, m.lateBedtime(get(), t.day, t.time).length].join(); };
