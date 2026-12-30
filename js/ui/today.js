@@ -33,6 +33,7 @@ function makeBox(b) {
   const current = () => { const ids = new Set(b.items.map((i) => i.supp.id)); return m.itemsOn(get(), b.date).filter((i) => i.slot === b.slot && ids.has(i.supp.id)); };
   const rows = el('div'), title = `${b.name} 영양제`, note = el('span', { className: 'meta lid-note' });
   const all = el('button', { className: 'btn slot-all', k: `all${b.date}${b.slot}`, onclick: () => {
+    if (box.done) { box.peek = false; box.sync(); $('.lid', box).focus({ preventScroll: true }); return; }   // 다 먹은 칸을 펼쳐 본 뒤 접기
     const rest = current().filter((i) => !i.taken), t = now(); if (!rest.length) return;
     if (!commit((s) => m.setIntakes(s, b.date, rest, true, t.day, t.at), { quiet: true })) return;
     refresh(box);
@@ -46,9 +47,9 @@ function makeBox(b) {
   box.sync = (how = '') => {                     // how: 'tap' 하나 체크함, 'all' 한꺼번에 체크함, '' 그 밖
     const items = current(), done = items.length > 0 && items.every((i) => i.taken), low = items.filter((i) => m.isLow(get(), i.supp));
     items.forEach((i, x) => { const old = rows.children[x], row = pillRow(i, b.date, () => refresh(box, 'tap')); if (!old) rows.append(row); else { old.setAttribute('aria-checked', i.taken); old.replaceChild(row.children[2], old.children[2]); old.onclick = row.onclick; } });
-    if (!done) box.peek = false;
+    box.done = done; if (!done) box.peek = false;
     const close = done && !box.peek;
-    all.disabled = done; all.textContent = done ? '다 먹음' : '모두 먹음';
+    all.disabled = done && !box.peek; all.textContent = !done ? '모두 먹음' : box.peek ? '접기' : '다 먹음';
     note.replaceChildren(...(low.length ? [el('span', { className: 'badge warn', textContent: low.length === 1 ? `${low[0].supp.name} ${m.daysLeft(get(), low[0].supp)}일분 남음` : `곧 떨어짐 ${low.length}개` })] : []), el('span', { className: 'num', textContent: `${items.length}개 먹음` }));
     clearTimeout(wait);
     if (close && how === 'tap') wait = setTimeout(() => box.classList.add('closed', 'snap'), 420);
@@ -60,10 +61,13 @@ function makeBox(b) {
 export function refresh(from = null, how = 'all') {
   const list = plan();
   if (shapeOf(list) !== shape || !boxes.every((b) => b.isConnected)) return renderToday();
+  paint(from, how); head();
+}
+function paint(from = null, how = '') {
   boxes.forEach((b) => b.sync(b === from ? how : ''));
   let hit = false;                               // 지금 챙길 칸의 버튼 하나만 진하게
-  boxes.forEach((b) => { const a = $('.slot-all', b), on = !hit && !a.disabled; a.classList.toggle('primary', on); a.classList.toggle('soft', !on); hit ||= on; });
-  water.draw(); head();
+  boxes.forEach((b) => { const on = !hit && !b.done; $('.slot-all', b).classList.toggle('primary', on); $('.slot-all', b).classList.toggle('soft', !on); hit ||= on; });
+  water.draw();
 }
 
 export function progress(q, pct) {   // 아래 메뉴: 그림이 차오르고, 이름 옆에 숫자
@@ -71,7 +75,7 @@ export function progress(q, pct) {   // 아래 메뉴: 그림이 차오르고, �
   $('#fillSupp').setAttribute('y', q.total ? 19 - 14 * q.taken / q.total : 24); $('#fillWater').setAttribute('y', 21 - 18 * Math.min(100, pct) / 100);
 }
 export function navOnly() { const s = get(), t = now(); progress(m.nowSlots(s, t.day, t.time), Math.floor(m.waterOn(s, t.day) / m.goalOn(s, t.day) * 100)); }
-function head() {
+export function head() {
   const s = get(), t = now(), q = m.nowSlots(s, t.day, t.time), sum = m.waterOn(s, t.day), goal = m.goalOn(s, t.day), rest = goal - sum, pct = Math.floor(sum / goal * 100);
   progress(q, pct);
   const onWater = ui.part === 'water' && !wide.matches, day = longDate(t.d), count = `영양제 ${q.total}개 중 ${q.taken}개 먹음`;
@@ -120,17 +124,14 @@ function homeTip() {
   return tip;
 }
 
-export function renderToday() {
+export function buildToday(part) {
   const list = plan(); shape = shapeOf(list); boxes = list.map(makeBox); water = waterCard();
   const left = boxes.length ? el('div', { className: 'pillbox' }, boxes)
     : el('section', { className: 'card' }, el('div', { className: 'card-head' }, el('h2', { textContent: '영양제' })), el('p', { className: 'empty', textContent: '이름과 먹는 시간대만 정하면 됩니다.' }), el('button', { className: 'btn primary', k: 'addSupp', textContent: '영양제 추가', onclick: () => openPanel('supp') }));
-  const two = el('div', { className: 'two' }, left, water); two.dataset.part = ui.part;
-  main.replaceChildren(...[homeTip(), two].filter(Boolean));
-  if (boxes.length) refresh(); else { water.draw(); head(); }
+  const two = el('div', { className: 'two' }, left, water); two.dataset.part = part;
+  paint(); return [homeTip(), two].filter(Boolean);
 }
-export function showPart(p, later = false) {   // later: 미는 움직임이 끝난 뒤 자리를 바꾼다
-  ui.part = p; keepView(); markPart(); const two = $('.two', main); if (two && !later) two.dataset.part = p; head();
-}
+export function renderToday() { main.replaceChildren(...buildToday(ui.part)); head(); }
 export function markPart() {
   const today = ui.tab === 'today'; document.documentElement.dataset.tabNow = ui.tab; $('#plus').setAttribute('aria-label', ui.tab === 'history' || (today && ui.part === 'water') ? '음료 기록' : '영양제 추가'); document.documentElement.dataset.on = today && !wide.matches ? ui.part : '';
   document.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === ui.tab && (!today || wide.matches || b.dataset.part === ui.part) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));

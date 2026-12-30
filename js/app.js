@@ -5,8 +5,8 @@ import { get, start, trouble } from './store.js';
 import { keepWeekly } from './keep.js';
 import { $, toast } from './ui/dom.js';
 import { closePanel, openPanel, resumeDraft, syncPanel } from './ui/panels.js';
-import { markPart, navOnly, pulse, refresh, renderToday, showPart } from './ui/today.js';
-import { renderHistory } from './ui/history.js';
+import { buildToday, head, markPart, navOnly, pulse, refresh, renderToday } from './ui/today.js';
+import { buildHistory, historyLead, renderHistory } from './ui/history.js';
 import { renderSettings } from './ui/settings.js';
 import { keepView, resetView, ui } from './ui/view.js';
 
@@ -25,11 +25,20 @@ function show() {
 }
 tabs.forEach((b) => { b.onclick = () => {
   closePanel();
-  if (b.dataset.tab === 'history' && ui.tab === 'history') ui.month = ui.picked = null;   // 내역을 다시 누르면 오늘로
-  if (b.dataset.part && !wide.matches) { if (ui.tab === 'today') return slideTo(b.dataset.part); ui.part = b.dataset.part; }
+  const again = b.dataset.tab === 'history' && ui.tab === 'history';
+  if (again) ui.month = ui.picked = null;   // 내역을 다시 누르면 오늘로
+  if (!wide.matches && !again && ui.tab !== 'settings' && b.dataset.tab !== 'settings') return slideTo(b.dataset.part ?? 'history');
+  if (b.dataset.part && !wide.matches) ui.part = b.dataset.part;
   ui.tab = b.dataset.tab; keepView(); show(); scrollTo(0, 0);
 }; });
-const slideTo = swipe(showPart);
+const slideTo = swipe({
+  peek: (to) => (to === 'history' ? buildHistory(redraw) : buildToday(to)),
+  go(to) {
+    if (to === 'history') ui.tab = 'history'; else { ui.tab = 'today'; ui.part = to; }
+    keepView(); markPart(); if (to === 'history') { $('#leadBar').hidden = true; historyLead(); } else head();
+  },
+  done: () => show(),
+});
 $('#plus').onclick = () => (ui.tab === 'history' ? openPanel('drink', ui.picked ? { date: ui.picked } : undefined) : openPanel(ui.part === 'water' ? 'drink' : 'supp'));
 $('#back').onclick = () => closePanel();
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });

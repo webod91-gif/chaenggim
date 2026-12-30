@@ -133,10 +133,12 @@ select.input{appearance:none;-webkit-appearance:none;padding-right:36px;backgrou
 :root{--bg:#F2F2F7;--text:#1C1C1E;--text-2:#63636A;--line:#E9E9EE;--line-input:#8A8A92;--hover:#F2F2F6;--accent:#1C1C1E;--accent-text:#1C1C1E;--select:#EBEBF0;--tint:#F7F7FA;--graphic:#63636A;--ring:rgba(28,28,30,.16);--check-line:#C7C7CC;--ok:#1C1C1E;--ok-bg:#EBEBF0;--shadow:20,20,30;--toast:#2C2C2E;--cal-part:#CFCFD6;--toast-link:#8DC0FF;--water:#0A6BE0;
   --edge:transparent;--r-card:26px;--r-ctl:16px;--glass:rgba(255,255,255,.5);--glass-line:rgba(255,255,255,.9);--glass-edge:rgba(40,40,55,.14);--glass-shadow:rgba(20,20,30,.14);--lens:rgba(40,40,55,.09)}
 [data-on=water],.card.water{--accent:#0A6BE0;--accent-text:#0A5DC4;--select:#E6F0FD;--ring:rgba(10,107,224,.18)}
+.two[data-part]>:first-child,.history{--accent:#1C1C1E;--accent-text:#1C1C1E;--select:#EBEBF0;--ring:rgba(28,28,30,.16)}   /* 물에서 밀려 들어오는 동안에도 먹색 */
 @media (prefers-color-scheme:dark){
   :root{--bg:#000;--surface:#1C1C1E;--text:#F2F2F7;--text-2:#A0A0A8;--line:#2C2C2E;--line-input:#7C7C84;--hover:#2A2A2D;--accent:#F2F2F7;--on-accent:#1C1C1E;--accent-text:#F2F2F7;--select:#333338;--tint:#232326;--graphic:#A0A0A8;--ring:rgba(242,242,247,.22);--check-line:#55555C;--ok:#F2F2F7;--ok-bg:#333338;--shadow:0,0,0;--toast:#38383C;--cal-part:#5A5A62;--water:#6AA9FF;
     --glass:rgba(50,50,54,.55);--glass-line:rgba(255,255,255,.16);--glass-edge:rgba(255,255,255,.12);--glass-shadow:rgba(0,0,0,.5);--lens:rgba(255,255,255,.13)}
   [data-on=water],.card.water{--accent:#6AA9FF;--on-accent:#061A33;--accent-text:#93BEFB;--select:#182C4C;--ring:rgba(106,169,255,.25)}
+  .two[data-part]>:first-child,.history{--accent:#F2F2F7;--on-accent:#1C1C1E;--accent-text:#F2F2F7;--select:#333338;--ring:rgba(242,242,247,.22)}
 }
 @media (prefers-reduced-transparency:reduce){:root{--glass:var(--surface)}}
 
@@ -329,9 +331,10 @@ main{flex:1 0 auto;width:100%}
   .lead>div[aria-live]{padding-right:56px}
   [data-k=other]{display:none}                    /* 추가 버튼과 같은 일 */
   /* 옆으로 밀기 */
-  main:has(.sliding){overflow-x:clip}
-  .two.sliding{position:relative;user-select:none;-webkit-user-select:none}
+  main.sliding,main:has(.sliding){overflow-x:clip}
+  main.sliding,.two.sliding{position:relative;user-select:none;-webkit-user-select:none}
   .two.sliding>.beside{display:flex!important;position:absolute;width:100%}.two.sliding>.card.beside{display:block!important}
+  .ghost{position:absolute}
   main{max-width:668px;padding:14px 14px calc(120px + env(safe-area-inset-bottom))}
   .two{grid-template-columns:minmax(0,1fr);gap:14px}
   .card{margin-top:14px}.two>.card{margin-top:0}.sets>div:first-child>.card:first-child{margin-top:0}

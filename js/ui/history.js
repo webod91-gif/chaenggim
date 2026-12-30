@@ -8,14 +8,17 @@ import { drinkLines, pillRow } from './today.js';
 import { keepView, lead, ui } from './view.js';
 
 const SAY = { all: '영양제 다 챙김', part: '영양제 일부 챙김', none: '영양제 안 챙김', open: '영양제 아직 안 먹음', '': '' };
-export function renderHistory(redraw) {
+const seen = () => {
   const s = get(), today = dateKey(new Date()), picked = ui.picked && ui.picked <= today ? ui.picked : today;
   const [year, month] = ui.month ?? [Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1], thisMonth = today.startsWith(`${year}-${String(month + 1).padStart(2, '0')}`);
-  const c = m.monthOf(s, year, month, today);
+  return { s, today, picked, year, month, thisMonth, c: m.monthOf(s, year, month, today) };
+};
+export function historyLead() { const { year, month, thisMonth, c } = seen(); lead(thisMonth ? '이번 달' : `${year}년 ${month + 1}월`, `다 챙긴 날 ${c.full}일`, `물 목표를 채운 날 ${c.wet}일`); }
+export function buildHistory(redraw) {
+  const { s, today, picked, year, month, thisMonth, c } = seen();
   const move = (k) => { const d = new Date(year, month + k, 1); ui.month = [d.getFullYear(), d.getMonth()]; keepView(); redraw(); };
   const pick = (date) => { ui.picked = date === today ? null : date; keepView(); redraw(); reveal(); };
   const mark = (cls, text) => el('span', {}, el('span', { className: `day ${cls}` }, el('i')), text);
-  lead(thisMonth ? '이번 달' : `${year}년 ${month + 1}월`, `다 챙긴 날 ${c.full}일`, `물 목표를 채운 날 ${c.wet}일`);
   const cal = el('section', { className: 'card' },
     el('div', { className: 'card-head' }, el('div', { className: 'month' },
       el('button', { className: 'icon', k: 'prev', 'aria-label': '이전 달', onclick: () => move(-1) }, icon('left')), el('h2', { textContent: `${year}년 ${month + 1}월` }),
@@ -34,8 +37,9 @@ export function renderHistory(redraw) {
     body, el('h3', { className: `sub ${body.length ? '' : 'bare'}` }, '마신 음료', drinks.length && el('span', { className: 'meta', textContent: `수분 ${n(m.waterOn(s, picked))}mL` })),
     drinks.length ? drinkLines(drinks) : el('p', { className: 'empty', textContent: '기록한 음료가 없습니다.' }),
     el('button', { className: 'btn wide', k: 'addPast', textContent: past ? '이날 마신 음료 추가' : '음료 추가', onclick: () => openPanel('drink', { date: picked }) }));
-  $('#main').replaceChildren(el('div', { className: 'two history' }, cal, detail));
+  return el('div', { className: 'two history' }, cal, detail);
 }
+export function renderHistory(redraw) { historyLead(); $('#main').replaceChildren(buildHistory(redraw)); }
 // 휴대폰에서는 고른 날의 내용이 달력 아래에 있어, 보일 만큼만 밀어 준다
 function reveal() {
   const [a, b] = document.querySelectorAll('.history>.card'), top = b.getBoundingClientRect().top;
